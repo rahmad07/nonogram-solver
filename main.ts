@@ -98,28 +98,28 @@ rec(0,0);
 return out.length>=cap?null:out;
 }
 function probe(g,W,H,rows,cols,lim){
-const pLim=Math.min(lim,ND+400);
-for(let r=0;r<3;r++){
+for(let pass=0;pass<6;pass++){
 if(done(g))return 1;
-const ru=new Int16Array(H),cu=new Int16Array(W);
-for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(g[y*W+x]<0){ru[y]++;cu[x]++;}
-const cand=[];
-for(let i=0;i<g.length;i++)if(g[i]<0)cand.push(i);
-cand.sort((a,b)=>(ru[(a/W)|0]+cu[a%W])-(ru[(b/W)|0]+cu[b%W]));
-if(!cand.length)return -1;
-let prog=false;
-for(let k=0;k<cand.length&&k<128;k++){
-const i=cand[k];
+let set=0;
+for(let i=0;i<g.length;i++){
 if(g[i]>=0)continue;
-if(ND>pLim)return 0;
+if(ND>lim)return 0;
 const y=(i/W)|0,x=i%W;
-let h=g.slice();h[i]=1;
-if(!prop(h,W,H,rows,cols,[[y],[x]])){g[i]=0;if(!prop(g,W,H,rows,cols,[[y],[x]]))return -1;prog=true;}
-else{h=g.slice();h[i]=0;
-if(!prop(h,W,H,rows,cols,[[y],[x]])){g[i]=1;if(!prop(g,W,H,rows,cols,[[y],[x]]))return -1;prog=true;}}
-if(done(g))return 1;
+let h1=g.slice();h1[i]=1;
+const ok1=prop(h1,W,H,rows,cols,[[y],[x]]);
+if(ok1&&done(h1)){g.set(h1);return 1;}
+let h0=g.slice();h0[i]=0;
+const ok0=prop(h0,W,H,rows,cols,[[y],[x]]);
+if(ok0&&done(h0)){g.set(h0);return 1;}
+if(!ok1&&!ok0)return -1;
+if(!ok1){for(let j=0;j<g.length;j++)if(g[j]<0&&h0[j]>=0)set++;g.set(h0);continue;}
+if(!ok0){for(let j=0;j<g.length;j++)if(g[j]<0&&h1[j]>=0)set++;g.set(h1);continue;}
+const tR=new Set(),tC=new Set();let ch=false;
+for(let j=0;j<g.length;j++)if(g[j]<0&&h1[j]>=0&&h1[j]===h0[j]){g[j]=h1[j];tR.add((j/W)|0);tC.add(j%W);set++;ch=true;}
+if(ch){if(!prop(g,W,H,rows,cols,[Array.from(tR),Array.from(tC)]))return -1;}
 }
-if(!prog)break;
+if(done(g))return 1;
+if(set<Math.max(5,Math.floor(g.length/200)))break;
 }
 return done(g)?1:-1;
 }
@@ -166,13 +166,15 @@ if(r===0)return 0;
 }
 return -1;
 }
-function solve(p,lim){
+function solve(p,plim,dlim){
 const g=new Int8Array(p.W*p.H).fill(-1);
 if(!prop(g,p.W,p.H,p.rows,p.cols,null))return g;
 if(done(g))return g;
-const pr=probe(g,p.W,p.H,p.rows,p.cols,lim);
+const pr=probe(g,p.W,p.H,p.rows,p.cols,plim);
 if(pr===1)return g;
-dfs(g,p.W,p.H,p.rows,p.cols,lim);
+let unk=0;for(let i=0;i<g.length;i++)if(g[i]<0)unk++;
+if(unk>300)return g;
+dfs(g,p.W,p.H,p.rows,p.cols,plim+dlim);
 return g;
 }
 function parse(t){
@@ -183,11 +185,11 @@ return{W,H,rows:L.slice(1,1+H).map(cl),cols:L.slice(1+H,1+H+W).map(cl)};
 function main(){
 const ids=['i001','i002','i003','i004','i005','i006','i007','i008','i009','i010'];
 const ps=ids.map(id=>parse(fs.readFileSync(IN+'/'+id+'/puzzle.txt','utf8')));
-const tot=ps.reduce((s,p)=>s+p.W*p.H,0),TOT=30000;
+const tot=ps.reduce((s,p)=>s+p.W*p.H,0);
 for(let k=0;k<ps.length;k++){
-const p=ps[k],lim=Math.max(800,Math.floor(TOT*p.W*p.H/tot));
+const p=ps[k],plim=Math.max(8000,Math.floor(200000*p.W*p.H/tot)),dlim=Math.max(3000,Math.floor(50000*p.W*p.H/tot));
 ND=0;
-const g=solve(p,lim);
+const g=solve(p,plim,dlim);
 let out='';
 for(let y=0;y<p.H;y++){for(let x=0;x<p.W;x++)out+=g[y*p.W+x]===1?'#':'.';out+='\n';}
 fs.mkdirSync(OUT+'/'+ids[k],{recursive:true});
